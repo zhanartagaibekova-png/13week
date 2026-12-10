@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="kk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Шығындар тізімі</title>
+<meta name="theme-color" content="#1f6f5c">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+  :root { --bg:#f4f7f6; --card:#fff; --main:#1f6f5c; --text:#1d2b27; --muted:#5f6f6a; --err:#b3261e; --line:#d9e2df; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Arial, sans-serif; background:var(--bg); color:var(--text); }
+  header { background:var(--main); color:#fff; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  h1 { font-size:1.2rem; margin:0; }
+  main { max-width:560px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:.9rem; color:var(--muted); margin:10px 0 4px; }
+  input, select, button { font:inherit; padding:10px; border-radius:8px; border:1px solid var(--line); width:100%; }
+  button { cursor:pointer; }
+  button.primary { background:var(--main); color:#fff; border:none; margin-top:14px; font-weight:600; }
+  button.lang { width:auto; background:#fff; color:var(--main); border:none; padding:6px 12px; font-weight:600; }
+  button.del { width:auto; background:#fff; color:var(--err); border:1px solid var(--err); padding:6px 10px; }
+  .error { color:var(--err); min-height:1.2em; margin:8px 0 0; font-size:.9rem; }
+  .total { font-size:1.4rem; font-weight:700; color:var(--main); }
+  ul { list-style:none; padding:0; margin:0; }
+  li { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:none; }
+  .meta { font-size:.8rem; color:var(--muted); }
+  .amount { font-weight:600; white-space:nowrap; }
+  .empty { color:var(--muted); text-align:center; padding:8px 0; }
+  #status { font-size:.8rem; color:var(--muted); text-align:center; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <button class="lang" id="langBtn" type="button"></button>
+</header>
+<main>
+  <section class="card">
+    <div id="totalLabel" class="meta"></div>
+    <div class="total" id="total">0 ₸</div>
+  </section>
+
+  <section class="card">
+    <label for="name" id="nameLabel"></label>
+    <input id="name" type="text" maxlength="60" autocomplete="off">
+    <label for="amount" id="amountLabel"></label>
+    <input id="amount" type="number" min="1" step="1" inputmode="numeric">
+    <label for="category" id="categoryLabel"></label>
+    <select id="category"></select>
+    <button class="primary" id="addBtn" type="button"></button>
+    <p class="error" id="error" role="alert"></p>
+  </section>
+
+  <section class="card">
+    <ul id="list"></ul>
+  </section>
+  <div id="status"></div>
+</main>
+
+<script>
+"use strict";
+var STORAGE_KEY = "pwa13-expenses";
+var LANG_KEY = "pwa13-lang";
+
+var T = {
+  kk: {
+    title: "Шығындар тізімі", lang: "RU", total: "Жалпы шығын",
+    name: "Шығын атауы", amount: "Сомасы (₸)", category: "Санаты",
+    add: "Қосу", del: "Жою", empty: "Әзірге жазба жоқ",
+    errName: "Атауын енгізіңіз.", errAmount: "Соманы 0-ден үлкен сан етіп енгізіңіз.",
+    cats: ["Азық-түлік", "Көлік", "Оқу", "Басқа"],
+    online: "Желіде", offline: "Интернетсіз режим"
+  },
+  ru: {
+    title: "Список расходов", lang: "ҚАЗ", total: "Всего расходов",
+    name: "Название расхода", amount: "Сумма (₸)", category: "Категория",
+    add: "Добавить", del: "Удалить", empty: "Записей пока нет",
+    errName: "Введите название.", errAmount: "Введите сумму — число больше 0.",
+    cats: ["Продукты", "Транспорт", "Учёба", "Другое"],
+    online: "В сети", offline: "Офлайн-режим"
+  }
+};
+
+var lang = "kk";
+var items = [];
+
+function load() {
+  try { items = JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch (e) { items = []; }
+  if (!Array.isArray(items)) items = [];
+  try { var l = localStorage.getItem(LANG_KEY); if (l === "kk" || l === "ru") lang = l; } catch (e) {}
+}
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); } catch (e) {}
+}
+function fmt(n) { return Number(n).toLocaleString("ru-RU") + " ₸"; }
+
+function render() {
+  var t = T[lang];
+  document.documentElement.lang = lang;
+  document.title = t.title;
+  document.getElementById("title").textContent = t.title;
+  document.getElementById("langBtn").textContent = t.lang;
+  document.getElementById("totalLabel").textContent = t.total;
+  document.getElementById("nameLabel").textContent = t.name;
+  document.getElementById("amountLabel").textContent = t.amount;
+  document.getElementById("categoryLabel").textContent = t.category;
+  document.getElementById("addBtn").textContent = t.add;
+
+  var sel = document.getElementById("category");
+  var cur = sel.selectedIndex < 0 ? 0 : sel.selectedIndex;
+  sel.textContent = "";
+  t.cats.forEach(function (c, i) {
+    var o = document.createElement("option");
+    o.value = String(i); o.textContent = c; sel.appendChild(o);
+  });
+  sel.selectedIndex = cur;
+
+  var list = document.getElementById("list");
+  list.textContent = "";
+  var sum = 0;
+  if (items.length === 0) {
+    var e = document.createElement("li");
+    e.className = "empty"; e.textContent = t.empty; list.appendChild(e);
+  }
+  items.forEach(function (it) {
+    sum += it.amount;
+    var li = document.createElement("li");
+    var left = document.createElement("div");
+    var nm = document.createElement("div"); nm.textContent = it.name;
+    var meta = document.createElement("div"); meta.className = "meta";
+    meta.textContent = t.cats[it.cat] + " · " + new Date(it.id).toLocaleDateString(lang === "kk" ? "kk-KZ" : "ru-RU");
+    left.appendChild(nm); left.appendChild(meta);
+    var am = document.createElement("div"); am.className = "amount"; am.textContent = fmt(it.amount);
+    var b = document.createElement("button"); b.type = "button"; b.className = "del"; b.textContent = t.del;
+    b.addEventListener("click", function () {
+      items = items.filter(function (x) { return x.id !== it.id; });
+      save(); render();
+    });
+    li.appendChild(left); li.appendChild(am); li.appendChild(b);
+    list.appendChild(li);
+  });
+  document.getElementById("total").textContent = fmt(sum);
+  updateStatus();
+}
+
+function addItem() {
+  var t = T[lang];
+  var name = document.getElementById("name").value.trim();
+  var amount = Number(document.getElementById("amount").value);
+  var cat = Number(document.getElementById("category").value) || 0;
+  var err = document.getElementById("error");
+  if (!name) { err.textContent = t.errName; return; }
+  if (!isFinite(amount) || amount <= 0) { err.textContent = t.errAmount; return; }
+  err.textContent = "";
+  items.push({ id: Date.now(), name: name.slice(0, 60), amount: Math.round(amount), cat: cat });
+  save();
+  document.getElementById("name").value = "";
+  document.getElementById("amount").value = "";
+  render();
+}
+
+function updateStatus() {
+  var t = T[lang];
+  document.getElementById("status").textContent = navigator.onLine ? t.online : t.offline;
+}
+
+document.getElementById("addBtn").addEventListener("click", addItem);
+document.getElementById("langBtn").addEventListener("click", function () {
+  lang = lang === "kk" ? "ru" : "kk";
+  try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+  render();
+});
+window.addEventListener("online", updateStatus);
+window.addEventListener("offline", updateStatus);
+
+load();
+render();
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function (e) { console.error("SW error", e); });
+  });
+}
+</script>
+</body>
+</html>
